@@ -71,7 +71,7 @@ jobs:
           html = html.replace('src="/static/', 'src="./static/')
           bridge_snippet = (
               '<script>window.__AUTOFILL_PYODIDE__ = true;</script>\n  '
-              '<script src="./static/js/pyodide_bridge.js?v=1.1"></script>\n  '
+              '<script src="./static/js/pyodide_bridge.js?v=1.2"></script>\n  '
           )
           html = html.replace('<script src="./static/js/app.js', bridge_snippet + '<script src="./static/js/app.js')
 

@@ -375,34 +375,43 @@ def _dispatch_api(method, raw_url, json_body_str=None, uploads_list=None):
     return new Blob([bytes], { type: mime });
   }
 
-  async function callPythonApi(method, url, init) {
-    await initPyodide();
-    let jsonBody = null;
-    const uploads = [];
+  let apiQueue = Promise.resolve();
 
-    if (init && init.body) {
-      if (init.body instanceof FormData) {
-        for (const [, val] of init.body.entries()) {
-          if (val && typeof val.arrayBuffer === 'function') {
-            const buf = await val.arrayBuffer();
-            uploads.push([val.name, arrayBufferToBase64(buf)]);
+  function callPythonApi(method, url, init) {
+    const run = async () => {
+      await initPyodide();
+      let jsonBody = null;
+      const uploads = [];
+
+      if (init && init.body) {
+        if (init.body instanceof FormData) {
+          for (const [, val] of init.body.entries()) {
+            if (val && typeof val.arrayBuffer === 'function') {
+              const buf = await val.arrayBuffer();
+              uploads.push([val.name, arrayBufferToBase64(buf)]);
+            }
           }
+        } else if (typeof init.body === 'string') {
+          jsonBody = init.body;
         }
-      } else if (typeof init.body === 'string') {
-        jsonBody = init.body;
       }
-    }
 
-    pyodide.globals.set('_req_method', method);
-    pyodide.globals.set('_req_url', url);
-    pyodide.globals.set('_req_json', jsonBody);
-    pyodide.globals.set('_req_uploads', pyodide.toPy(uploads));
+      pyodide.globals.set('_req_method', method);
+      pyodide.globals.set('_req_url', url);
+      pyodide.globals.set('_req_json', jsonBody);
+      pyodide.globals.set('_req_uploads', pyodide.toPy(uploads));
 
-    const rawOut = await pyodide.runPythonAsync(`_dispatch_api(_req_method, _req_url, _req_json, _req_uploads)`);
-    pyodide.globals.delete('_req_uploads');
+      try {
+        const rawOut = await pyodide.runPythonAsync(`_dispatch_api(_req_method, _req_url, _req_json, _req_uploads)`);
+        return JSON.parse(rawOut);
+      } finally {
+        try { pyodide.globals.delete('_req_uploads'); } catch (_) {}
+      }
+    };
 
-    const parsed = JSON.parse(rawOut);
-    return parsed;
+    const next = apiQueue.then(run, run);
+    apiQueue = next.catch(() => {});
+    return next;
   }
 
   window.fetch = async function (input, init) {
