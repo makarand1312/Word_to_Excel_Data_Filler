@@ -892,12 +892,22 @@ function appData() {
 
     downloadExcel() {
       if (!this.activeJobId) return;
-      window.location.href = `/api/jobs/${this.activeJobId}/download-excel`;
+      const url = `/api/jobs/${this.activeJobId}/download-excel`;
+      if (window.__autofillDownload) {
+        window.__autofillDownload(url);
+        return;
+      }
+      window.location.href = url;
     },
 
     downloadAudit(format) {
       if (!this.activeJobId) return;
-      window.location.href = `/api/jobs/${this.activeJobId}/download-audit?format=${format}`;
+      const url = `/api/jobs/${this.activeJobId}/download-audit?format=${format}`;
+      if (window.__autofillDownload) {
+        window.__autofillDownload(url);
+        return;
+      }
+      window.location.href = url;
     }
   };
 }

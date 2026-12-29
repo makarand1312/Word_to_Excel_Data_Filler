@@ -1,0 +1,101 @@
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build static Pyodide bundle
+        run: |
+          python3 - <<'EOF'
+          import json, os, shutil
+
+          dist = "dist"
+          if os.path.exists(dist):
+              shutil.rmtree(dist)
+          os.makedirs(dist, exist_ok=True)
+
+          # Copy static assets
+          shutil.copytree("web/static", os.path.join(dist, "static"))
+
+          # Copy Python engine modules (exclude server.py & cli.py which require Tornado/CLI)
+          py_root = os.path.join(dist, "py")
+          os.makedirs(os.path.join(py_root, "app", "core"), exist_ok=True)
+          py_files = []
+
+          for src, dst in [
+              ("app/job_manager.py", "app/job_manager.py"),
+          ]:
+              shutil.copy2(src, os.path.join(py_root, dst))
+              py_files.append(dst)
+
+          for fn in sorted(os.listdir("app/core")):
+              if fn.endswith(".py"):
+                  src = os.path.join("app/core", fn)
+                  dst = f"app/core/{fn}"
+                  shutil.copy2(src, os.path.join(py_root, dst))
+                  py_files.append(dst)
+
+          # Write package markers & manifest
+          for pkg in ["app/__init__.py", "app/core/__init__.py"]:
+              full = os.path.join(py_root, pkg)
+              if not os.path.exists(full):
+                  with open(full, "w", encoding="utf-8") as f:
+                      f.write("")
+              py_files.append(pkg)
+
+          py_files = sorted(set(py_files))
+          with open(os.path.join(py_root, "manifest.json"), "w", encoding="utf-8") as f:
+              json.dump(py_files, f, indent=2)
+
+          # Rewrite index.html to use relative static paths and enable Pyodide mode
+          with open("web/index.html", "r", encoding="utf-8") as f:
+              html = f.read()
+
+          html = html.replace('href="/static/', 'href="./static/')
+          html = html.replace('src="/static/', 'src="./static/')
+          bridge_snippet = (
+              '<script>window.__AUTOFILL_PYODIDE__ = true;</script>\n  '
+              '<script src="./static/js/pyodide_bridge.js?v=1.0"></script>\n  '
+          )
+          html = html.replace('<script src="./static/js/app.js', bridge_snippet + '<script src="./static/js/app.js')
+
+          with open(os.path.join(dist, "index.html"), "w", encoding="utf-8") as f:
+              f.write(html)
+
+          # Disable Jekyll processing so .py and _ files are served untouched
+          open(os.path.join(dist, ".nojekyll"), "w").close()
+
+          print(f"Built dist/ with {len(py_files)} Python modules.")
+          EOF
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
