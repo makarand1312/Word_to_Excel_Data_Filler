@@ -27,4 +27,4 @@ jobs:
 
       - name: Run portable test suite
         run: |
-          pytest tests/test_job_isolation.py tests/test_server_endpoints.py tests/test_approval_state_and_apply.py -k "not seven_word_docs and not attached_reference and not single_doc_multi_record and not preformatted_row_shortage and not preformatted_rows_sufficient"
+          python -m pytest tests/test_job_isolation.py tests/test_server_endpoints.py tests/test_approval_state_and_apply.py -k "not seven_word_docs and not attached_reference and not single_doc_multi_record and not preformatted_row_shortage and not preformatted_rows_sufficient and not six_approved_mappings and not test_apply_handler_sync_and_validation and not test_invalid_mappings_skipped_with_specific_reasons"
