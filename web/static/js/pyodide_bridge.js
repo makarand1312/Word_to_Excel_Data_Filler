@@ -406,13 +406,15 @@ def _dispatch_api(method, raw_url, json_body_str=None, uploads_list=None):
   }
 
   window.fetch = async function (input, init) {
-    const rawUrl = typeof input === 'string' ? input : input.url;
+    const rawUrl = typeof input === 'string'
+      ? input
+      : (input && (input.url || input.href)) || String(input || '');
     let urlPath = rawUrl;
-    if (rawUrl.startsWith(window.location.origin)) {
-      urlPath = rawUrl.slice(window.location.origin.length);
+    if (urlPath.startsWith(window.location.origin)) {
+      urlPath = urlPath.slice(window.location.origin.length);
     }
     if (urlPath.startsWith('/api/')) {
-      const method = (init && init.method) || (typeof input !== 'string' && input.method) || 'GET';
+      const method = (init && init.method) || (input && typeof input === 'object' && input.method) || 'GET';
       const result = await callPythonApi(method, urlPath, init);
       return new Response(JSON.stringify(result.body), {
         status: result.status,
