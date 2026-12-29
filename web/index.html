@@ -1,0 +1,1417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AutoFill Pro | Intelligent Excel-Word Data Extraction & Auto-Fill Platform</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Alpine.js -->
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.13.5/dist/cdn.min.js"></script>
+  <!-- Custom Styles -->
+  <link rel="stylesheet" href="/static/css/styles.css">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: '#eff6ff',
+              100: '#dbeafe',
+              500: '#3b82f6',
+              600: '#2563eb',
+              700: '#1d4ed8',
+              800: '#1e40af',
+              900: '#1e3a8a',
+            }
+          }
+        }
+      }
+    }
+  </script>
+</head>
+<body class="bg-slate-100 min-h-screen text-slate-800 antialiased" x-data="appData()" x-init="init()">
+
+  <!-- Toast Notification -->
+  <div x-show="toast.show" 
+       x-transition:enter="transition ease-out duration-300"
+       x-transition:enter-start="opacity-0 transform translate-y-4"
+       x-transition:enter-end="opacity-100 transform translate-y-0"
+       x-transition:leave="transition ease-in duration-200"
+       x-transition:leave-start="opacity-100 transform translate-y-0"
+       x-transition:leave-end="opacity-0 transform translate-y-4"
+       class="fixed bottom-6 right-6 z-50 flex items-center gap-3 px-5 py-3 rounded-lg shadow-xl text-sm font-medium text-white"
+       :class="{
+         'bg-emerald-600': toast.type === 'success',
+         'bg-amber-600': toast.type === 'warning',
+         'bg-rose-600': toast.type === 'error',
+         'bg-slate-800': toast.type === 'info'
+       }">
+    <span x-text="toast.message"></span>
+  </div>
+
+  <!-- Loading Overlay -->
+  <div x-show="isLoading" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex flex-col items-center justify-center text-white">
+    <div class="w-14 h-14 border-4 border-blue-400 border-t-transparent rounded-full animate-spin mb-4"></div>
+    <p class="text-lg font-semibold tracking-wide" x-text="loadingMessage"></p>
+    <p class="text-xs text-slate-300 mt-1">Preserving formulas, merged cells, fonts & styles...</p>
+  </div>
+
+  <!-- Top Navigation Header -->
+  <header class="bg-slate-900 text-white sticky top-0 z-40 border-b border-slate-800 shadow-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+      <div class="flex items-center gap-3 cursor-pointer" @click="setTab('dashboard')">
+        <div class="w-10 h-10 rounded-lg bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center shadow-lg shadow-blue-500/20">
+          <i data-lucide="sheet" class="w-5 h-5 text-white"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="text-base font-bold tracking-tight">AutoFill Pro</span>
+            <span class="text-[10px] uppercase font-semibold bg-blue-500/20 text-blue-300 px-2 py-0.5 rounded border border-blue-400/30">Enterprise</span>
+          </div>
+          <p class="text-xs text-slate-400 hidden sm:block">Intelligent Excel-Word Data Extraction & Strict Formatting Engine</p>
+        </div>
+      </div>
+
+      <!-- Action buttons in header -->
+      <div class="flex items-center gap-2 sm:gap-3">
+        <template x-if="activeJobId">
+          <div class="hidden md:flex items-center gap-2 bg-slate-800/80 px-3 py-1.5 rounded-md border border-slate-700 text-xs text-slate-300">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span>Job: <strong class="text-white" x-text="activeJobId"></strong></span>
+          </div>
+        </template>
+
+        <button @click="loadSampleData('swl_mapping')" class="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-md text-xs font-semibold shadow-sm transition" title="SWL Mapping: Populate only Sr. No. and SWL fields">
+          <i data-lucide="anchor" class="w-3.5 h-3.5 text-emerald-200"></i>
+          <span>SWL Mapping</span>
+        </button>
+
+        <button @click="startNewJob()" class="flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-md text-xs font-semibold shadow-sm transition">
+          <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i>
+          <span>New Job</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Stepper Navigation Bar -->
+    <nav class="bg-slate-800/90 border-t border-slate-700/60 px-4 sm:px-6 lg:px-8">
+      <div class="max-w-7xl mx-auto flex items-center overflow-x-auto text-xs py-2 gap-1 sm:gap-2">
+        <button @click="setTab('dashboard')" 
+                class="flex items-center gap-2 px-3 py-1.5 rounded-md transition font-medium"
+                :class="currentTab === 'dashboard' ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-700/50'">
+          <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
+          <span>Dashboard</span>
+        </button>
+
+        <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-slate-600"></i>
+
+        <button @click="setTab('upload')" 
+                class="flex items-center gap-2 px-3 py-1.5 rounded-md transition font-medium"
+                :class="currentTab === 'upload' ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-700/50'">
+          <i data-lucide="upload-cloud" class="w-4 h-4"></i>
+          <span>1. Upload Workspace</span>
+        </button>
+
+        <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-slate-600"></i>
+
+        <button @click="setTab('analysis')" 
+                :disabled="!excelAnalysis"
+                class="flex items-center gap-2 px-3 py-1.5 rounded-md transition font-medium disabled:opacity-40 disabled:cursor-not-allowed"
+                :class="currentTab === 'analysis' ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-700/50'">
+          <i data-lucide="file-search" class="w-4 h-4"></i>
+          <span>2. Document Structure</span>
+        </button>
+
+        <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-slate-600"></i>
+
+        <button @click="setTab('review')" 
+                :disabled="proposals.length === 0"
+                class="flex items-center gap-2 px-3 py-1.5 rounded-md transition font-medium disabled:opacity-40 disabled:cursor-not-allowed"
+                :class="currentTab === 'review' ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-700/50'">
+          <i data-lucide="check-square" class="w-4 h-4"></i>
+          <span>3. Mapping Review</span>
+          <template x-if="proposals.length > 0">
+            <span class="bg-blue-500/30 text-blue-300 text-[10px] px-1.5 py-0.2 rounded-full" x-text="proposals.length"></span>
+          </template>
+        </button>
+
+        <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-slate-600"></i>
+
+        <button @click="setTab('results')" 
+                :disabled="!verificationResult"
+                class="flex items-center gap-2 px-3 py-1.5 rounded-md transition font-medium disabled:opacity-40 disabled:cursor-not-allowed"
+                :class="currentTab === 'results' ? 'bg-emerald-600 text-white shadow' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-700/50'">
+          <i data-lucide="shield-check" class="w-4 h-4"></i>
+          <span>4. Results & Integrity</span>
+        </button>
+      </div>
+    </nav>
+  </header>
+
+  <!-- Main Container -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+    <!-- ========================================================================= -->
+    <!-- TAB 1: DASHBOARD -->
+    <!-- ========================================================================= -->
+    <div x-show="currentTab === 'dashboard'" class="fade-in space-y-6">
+      
+      <!-- Welcome Hero Banner -->
+      <div class="bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 rounded-2xl p-6 sm:p-8 text-white shadow-xl relative overflow-hidden">
+        <div class="relative z-10 max-w-2xl">
+          <span class="text-xs font-semibold uppercase tracking-wider text-blue-300 bg-blue-500/20 px-3 py-1 rounded-full border border-blue-400/20">Enterprise Document Pipeline</span>
+          <h1 class="text-2xl sm:text-3xl font-extrabold mt-3 tracking-tight">Intelligent Excel-Word Auto-Fill & Extraction Platform</h1>
+          <p class="text-slate-300 text-sm mt-2 leading-relaxed">
+            Extract data seamlessly from Word documents (<code class="bg-white/10 px-1 py-0.5 rounded text-blue-200">.docx</code>) 
+            and populate existing multi-sheet Excel workbooks (<code class="bg-white/10 px-1 py-0.5 rounded text-blue-200">.xlsx</code>, <code class="bg-white/10 px-1 py-0.5 rounded text-blue-200">.xlsm</code>) 
+            with <strong class="text-white">zero formatting corruption</strong>. Merged cells, formulas, borders, and styles are strictly preserved.
+          </p>
+          <div class="mt-6 flex flex-wrap gap-3">
+            <button @click="loadSampleData('swl_mapping')" class="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs px-4 py-2.5 rounded-lg shadow-md transition flex items-center gap-2">
+              <i data-lucide="anchor" class="w-4 h-4 text-emerald-200"></i>
+              <span>SWL Mapping</span>
+            </button>
+            <button @click="startNewJob()" class="bg-white/10 hover:bg-white/20 text-white font-semibold text-xs px-4 py-2.5 rounded-lg border border-white/20 transition flex items-center gap-2">
+              <i data-lucide="upload" class="w-4 h-4"></i>
+              <span>Upload Custom Files</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Stats Grid -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex items-center gap-4">
+          <div class="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
+            <i data-lucide="layers" class="w-6 h-6"></i>
+          </div>
+          <div>
+            <p class="text-xs text-slate-500 font-medium uppercase">Total Jobs</p>
+            <p class="text-2xl font-bold text-slate-800" x-text="stats.totalJobs"></p>
+          </div>
+        </div>
+
+        <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex items-center gap-4">
+          <div class="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
+            <i data-lucide="check-circle" class="w-6 h-6"></i>
+          </div>
+          <div>
+            <p class="text-xs text-slate-500 font-medium uppercase">Applied Workbooks</p>
+            <p class="text-2xl font-bold text-slate-800" x-text="stats.appliedJobs"></p>
+          </div>
+        </div>
+
+        <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex items-center gap-4">
+          <div class="w-12 h-12 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold">
+            <i data-lucide="edit-3" class="w-6 h-6"></i>
+          </div>
+          <div>
+            <p class="text-xs text-slate-500 font-medium uppercase">Cells Populated</p>
+            <p class="text-2xl font-bold text-slate-800" x-text="stats.totalCellsUpdated"></p>
+          </div>
+        </div>
+
+        <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex items-center gap-4">
+          <div class="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
+            <i data-lucide="shield-check" class="w-6 h-6"></i>
+          </div>
+          <div>
+            <p class="text-xs text-slate-500 font-medium uppercase">Integrity Pass Rate</p>
+            <p class="text-2xl font-bold text-emerald-600" x-text="stats.integrityPassRate"></p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Active Processing Mode Card -->
+      <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:border-emerald-300 transition">
+        <div class="flex items-start gap-4">
+          <div class="w-12 h-12 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+            <i data-lucide="anchor" class="w-6 h-6"></i>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h3 class="text-base font-bold text-slate-900">SWL Mapping</h3>
+              <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">Active Mode</span>
+            </div>
+            <p class="text-xs font-semibold text-emerald-700 mt-0.5">Populate only Sr. No. and SWL (Safe Working Load) fields.</p>
+            <p class="text-xs text-slate-600 leading-relaxed mt-1 max-w-2xl">
+              Extracts every Serial Number and Safe Working Load record from one or more Word documents, matches each document to its corresponding Excel worksheet, and populates approved rows while preserving all original formatting, borders, and sequence numbers.
+            </p>
+          </div>
+        </div>
+        <button @click="loadSampleData('swl_mapping')" class="shrink-0 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-semibold text-xs px-4 py-2.5 rounded-lg transition flex items-center justify-center gap-1.5">
+          <i data-lucide="play" class="w-3.5 h-3.5"></i>
+          <span>Launch SWL Mapping</span>
+        </button>
+      </div>
+
+      <!-- Recent Jobs Table -->
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+          <div>
+            <h3 class="text-sm font-bold text-slate-800">Recent Processing Sessions</h3>
+            <p class="text-xs text-slate-500">History of active and completed extraction jobs</p>
+          </div>
+          <button @click="fetchJobs()" class="text-slate-500 hover:text-slate-700 text-xs flex items-center gap-1">
+            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+            <span>Refresh</span>
+          </button>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-50 text-slate-500 border-b border-slate-200">
+              <tr>
+                <th class="px-6 py-3 font-semibold">Job ID</th>
+                <th class="px-6 py-3 font-semibold">Excel Workbook</th>
+                <th class="px-6 py-3 font-semibold">Word Sources</th>
+                <th class="px-6 py-3 font-semibold">Status</th>
+                <th class="px-6 py-3 font-semibold">Approved Mappings</th>
+                <th class="px-6 py-3 font-semibold text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              <template x-if="recentJobs.length === 0">
+                <tr>
+                  <td colspan="6" class="px-6 py-8 text-center text-slate-400">
+                    No processing jobs yet. Click "Load Sample Dataset" or "New Job" to begin.
+                  </td>
+                </tr>
+              </template>
+              <template x-for="job in recentJobs" :key="job.job_id">
+                <tr class="hover:bg-slate-50/80 transition">
+                  <td class="px-6 py-3 font-mono font-medium text-blue-600" x-text="job.job_id"></td>
+                  <td class="px-6 py-3 text-slate-700 font-medium" x-text="job.excel_filename || 'Pending upload'"></td>
+                  <td class="px-6 py-3 text-slate-600">
+                    <span class="bg-slate-100 px-2 py-0.5 rounded text-slate-700 font-medium" x-text="job.word_count + ' doc(s)'"></span>
+                  </td>
+                  <td class="px-6 py-3">
+                    <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold"
+                          :class="{
+                            'bg-emerald-100 text-emerald-800': job.status === 'APPLIED',
+                            'bg-blue-100 text-blue-800': job.status === 'ANALYZED',
+                            'bg-amber-100 text-amber-800': job.status === 'UPLOADED',
+                            'bg-slate-100 text-slate-700': job.status === 'CREATED'
+                          }"
+                          x-text="job.status"></span>
+                  </td>
+                  <td class="px-6 py-3 text-slate-600" x-text="job.approved_count + ' / ' + job.total_proposals"></td>
+                  <td class="px-6 py-3 text-right">
+                    <button @click="resumeJob(job.job_id)" class="text-blue-600 hover:text-blue-800 font-semibold hover:underline">
+                      Open Workspace &rarr;
+                    </button>
+                  </td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- TAB 2: UPLOAD WORKSPACE -->
+    <!-- ========================================================================= -->
+    <div x-show="currentTab === 'upload'" class="fade-in space-y-6">
+      
+      <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <div class="flex items-center gap-2">
+            <h2 class="text-lg font-bold text-slate-800">Upload Target Workbook & Source Documents</h2>
+            <template x-if="activeJobId">
+              <span class="text-xs font-mono font-bold bg-slate-100 text-slate-600 px-2 py-0.5 rounded border border-slate-200" x-text="'Job #' + activeJobId"></span>
+            </template>
+          </div>
+          <p class="text-xs text-slate-500 mt-1">Upload the existing Excel template and Word documents exclusively for this processing job.</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button @click="resetCurrentWorkspace()" class="bg-slate-100 border border-slate-300 text-slate-700 hover:bg-slate-200 px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition" title="Clear all uploads for this job">
+            <i data-lucide="rotate-ccw" class="w-4 h-4 text-slate-500"></i>
+            <span>Clear Workspace</span>
+          </button>
+          <button @click="loadSampleData('swl_mapping')" class="bg-emerald-50 border border-emerald-200 text-emerald-700 hover:bg-emerald-100 px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition">
+            <i data-lucide="anchor" class="w-4 h-4"></i>
+            <span>Load SWL Sample</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Active Mode Info Strip -->
+      <div class="bg-emerald-50/70 p-4 rounded-xl border border-emerald-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5">
+          <i data-lucide="anchor" class="w-4 h-4 text-emerald-700"></i>
+          <div>
+            <h3 class="text-xs font-bold text-emerald-900">Processing Mode: SWL Mapping</h3>
+            <p class="text-[11px] text-emerald-800">Extracts and populates only Sr. No. and SWL (Safe Working Load) fields across matched worksheets.</p>
+          </div>
+        </div>
+        <span class="text-[11px] font-bold px-2.5 py-1 rounded-md bg-emerald-100 text-emerald-800 border border-emerald-300 w-max">SWL Mapping</span>
+      </div>
+
+      <!-- Dropzones Grid -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        
+        <!-- Excel Upload Card -->
+        <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between mb-4">
+              <div class="flex items-center gap-2">
+                <div class="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                  <i data-lucide="table" class="w-4 h-4"></i>
+                </div>
+                <div>
+                  <h3 class="text-sm font-bold text-slate-800">Target Excel Workbook</h3>
+                  <p class="text-[11px] text-slate-500">Supports .xlsx and .xlsm formats</p>
+                </div>
+              </div>
+              <span class="text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded">Required</span>
+            </div>
+
+            <!-- Drop area -->
+            <div class="dropzone p-8 rounded-xl text-center cursor-pointer"
+                 :class="{ 'dragover': isDraggingExcel }"
+                 @dragover.prevent="isDraggingExcel = true"
+                 @dragleave.prevent="isDraggingExcel = false"
+                 @drop.prevent="handleExcelDrop($event)"
+                 @click="$refs.excelInput.click()">
+              <input type="file" x-ref="excelInput" class="hidden" accept=".xlsx,.xlsm" @change="handleExcelDrop($event)">
+              <div class="w-12 h-12 mx-auto rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mb-3">
+                <i data-lucide="file-spreadsheet" class="w-6 h-6"></i>
+              </div>
+              <p class="text-xs font-semibold text-slate-700">Click to upload or drag & drop</p>
+              <p class="text-[11px] text-slate-400 mt-1">Multi-sheet templates, merged headers & formulas supported</p>
+            </div>
+
+            <!-- Uploaded file badge -->
+            <template x-if="uploadedExcelName">
+              <div class="mt-4 p-3 bg-emerald-50/70 border border-emerald-200 rounded-lg flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                  <i data-lucide="file-check" class="w-5 h-5 text-emerald-600"></i>
+                  <div>
+                    <p class="text-xs font-bold text-slate-800" x-text="uploadedExcelName"></p>
+                    <p class="text-[10px] text-slate-500" x-text="uploadedExcelSize"></p>
+                  </div>
+                </div>
+                <span class="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded">Ready</span>
+              </div>
+            </template>
+          </div>
+
+          <div class="mt-4 pt-3 border-t border-slate-100 text-[11px] text-slate-400 flex items-center gap-1.5">
+            <i data-lucide="shield" class="w-3.5 h-3.5 text-emerald-600"></i>
+            <span>Original workbook is never overwritten directly; a verified copy is created.</span>
+          </div>
+        </div>
+
+        <!-- Word Upload Card -->
+        <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between mb-4">
+              <div class="flex items-center gap-2">
+                <div class="w-8 h-8 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center">
+                  <i data-lucide="file-text" class="w-4 h-4"></i>
+                </div>
+                <div>
+                  <h3 class="text-sm font-bold text-slate-800">Source Word Documents</h3>
+                  <p class="text-[11px] text-slate-500">Supports single or multiple .docx files</p>
+                </div>
+              </div>
+              <span class="text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-200 px-2 py-0.5 rounded">Multiple allowed</span>
+            </div>
+
+            <!-- Drop area -->
+            <div class="dropzone p-8 rounded-xl text-center cursor-pointer"
+                 :class="{ 'dragover': isDraggingWord }"
+                 @dragover.prevent="isDraggingWord = true"
+                 @dragleave.prevent="isDraggingWord = false"
+                 @drop.prevent="handleWordDrop($event)"
+                 @click="$refs.wordInput.click()">
+              <input type="file" x-ref="wordInput" class="hidden" accept=".docx" multiple @change="handleWordDrop($event)">
+              <div class="w-12 h-12 mx-auto rounded-full bg-blue-50 text-blue-600 flex items-center justify-center mb-3">
+                <i data-lucide="files" class="w-6 h-6"></i>
+              </div>
+              <p class="text-xs font-semibold text-slate-700">Click to upload or drag & drop Word docs</p>
+              <p class="text-[11px] text-slate-400 mt-1">Extracts tables, paragraphs, headings, headers & footers</p>
+            </div>
+
+            <!-- Uploaded Word file list -->
+            <div class="mt-4 space-y-2 max-h-40 overflow-y-auto">
+              <template x-for="(w, idx) in uploadedWordFiles" :key="idx">
+                <div class="p-2.5 bg-blue-50/70 border border-blue-200 rounded-lg flex items-center justify-between">
+                  <div class="flex items-center gap-2.5">
+                    <i data-lucide="file" class="w-4 h-4 text-blue-600"></i>
+                    <span class="text-xs font-medium text-slate-800" x-text="w.name"></span>
+                  </div>
+                  <div class="flex items-center gap-1.5">
+                    <span class="text-[10px] font-medium text-blue-700 bg-blue-100 px-2 py-0.5 rounded">Loaded</span>
+                    <button @click.stop="removeWordDoc(w.name)" class="text-slate-400 hover:text-rose-600 p-1 rounded hover:bg-rose-50 transition" title="Remove Word document">
+                      <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                    </button>
+                  </div>
+                </div>
+              </template>
+            </div>
+          </div>
+
+          <div class="mt-4 pt-3 border-t border-slate-100 text-[11px] text-slate-400 flex items-center gap-1.5">
+            <i data-lucide="git-merge" class="w-3.5 h-3.5 text-blue-600"></i>
+            <span>Multiple Word documents can populate the same or different worksheets.</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Action Footer -->
+      <div class="flex items-center justify-between pt-4">
+        <button @click="resetCurrentWorkspace()" class="text-xs font-medium text-slate-500 hover:text-slate-800 flex items-center gap-1.5 transition">
+          <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+          <span>Clear Uploads</span>
+        </button>
+        <button @click="triggerAnalysis()" 
+                :disabled="!uploadedExcelName || uploadedWordFiles.length === 0"
+                class="bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold text-sm px-6 py-3 rounded-lg shadow-md transition flex items-center gap-2">
+          <i data-lucide="sparkles" class="w-4 h-4"></i>
+          <span>Run Intelligent Analysis & Matching &rarr;</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- TAB 3: DOCUMENT STRUCTURE ANALYSIS -->
+    <!-- ========================================================================= -->
+    <div x-show="currentTab === 'analysis'" class="fade-in space-y-6">
+      
+      <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-lg font-bold text-slate-800">Document Structure & Entity Extraction</h2>
+          <p class="text-xs text-slate-500 mt-1">Review detected worksheet template structures and extracted Word elements.</p>
+        </div>
+        <button @click="setTab('review')" class="bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs px-4 py-2 rounded-lg shadow-sm transition flex items-center gap-1.5">
+          <span>Proceed to Mapping Review</span>
+          <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        
+        <!-- Left Column: Excel Structure -->
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+          <div class="px-5 py-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <i data-lucide="table" class="w-4 h-4 text-emerald-600"></i>
+              <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700">Excel Worksheets</h3>
+            </div>
+            <span class="text-xs text-slate-500" x-text="excelAnalysis ? excelAnalysis.sheets.length + ' worksheets detected' : ''"></span>
+          </div>
+
+          <!-- Sheet Selector Tabs -->
+          <div class="flex border-b border-slate-200 bg-slate-100/70 px-3 pt-2 gap-1 overflow-x-auto">
+            <template x-if="excelAnalysis">
+              <template x-for="sheet in excelAnalysis.sheets" :key="sheet.name">
+                <button @click="selectedAnalysisSheet = sheet.name"
+                        class="px-3.5 py-1.5 text-xs font-semibold rounded-t-lg transition border-t border-l border-r"
+                        :class="selectedAnalysisSheet === sheet.name ? 'bg-white border-slate-300 text-blue-700 shadow-sm' : 'border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-200/50'"
+                        x-text="sheet.name">
+                </button>
+              </template>
+            </template>
+          </div>
+
+          <!-- Sheet Details View -->
+          <div class="p-5 flex-1 overflow-y-auto max-h-[500px]">
+            <template x-if="excelAnalysis">
+              <template x-for="sheet in excelAnalysis.sheets" :key="sheet.name">
+                <div x-show="selectedAnalysisSheet === sheet.name" class="space-y-4">
+                  <div class="grid grid-cols-3 gap-3 text-center">
+                    <div class="p-2.5 bg-slate-50 rounded-lg border border-slate-200">
+                      <p class="text-[10px] uppercase font-semibold text-slate-400">Total Fields</p>
+                      <p class="text-base font-bold text-slate-800" x-text="sheet.fields.length"></p>
+                    </div>
+                    <div class="p-2.5 bg-slate-50 rounded-lg border border-slate-200">
+                      <p class="text-[10px] uppercase font-semibold text-slate-400">Merged Ranges</p>
+                      <p class="text-base font-bold text-slate-800" x-text="sheet.merged_ranges.length"></p>
+                    </div>
+                    <div class="p-2.5 bg-slate-50 rounded-lg border border-slate-200">
+                      <p class="text-[10px] uppercase font-semibold text-slate-400">Formulas</p>
+                      <p class="text-base font-bold text-emerald-600" x-text="sheet.fields.filter(f => f.is_formula).length"></p>
+                    </div>
+                  </div>
+
+                  <h4 class="text-xs font-bold text-slate-700 mt-4 mb-2">Detected Field Slots & Existing Content:</h4>
+                  <div class="space-y-2">
+                    <template x-for="(f, f_idx) in sheet.fields" :key="f_idx">
+                      <div class="p-2.5 rounded-lg border border-slate-200 bg-white flex items-center justify-between text-xs">
+                        <div>
+                          <div class="flex items-center gap-2">
+                            <span class="font-mono font-bold bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded text-[11px]" x-text="f.cell"></span>
+                            <span class="font-semibold text-slate-800" x-text="f.label"></span>
+                            <template x-if="f.is_formula">
+                              <span class="badge-formula px-1.5 py-0.2 rounded text-[10px] font-bold">Formula</span>
+                            </template>
+                          </div>
+                          <p class="text-[11px] text-slate-500 mt-0.5" x-text="'Current: ' + (f.current_value || '[Blank entry field]')"></p>
+                        </div>
+                        <template x-if="f.is_merged">
+                          <span class="text-[10px] text-slate-400 bg-slate-50 px-2 py-0.5 rounded border border-slate-200" x-text="'Merge: ' + f.merged_range"></span>
+                        </template>
+                      </div>
+                    </template>
+                  </div>
+                </div>
+              </template>
+            </template>
+          </div>
+        </div>
+
+        <!-- Right Column: Word Document Extraction -->
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+          <div class="px-5 py-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <i data-lucide="file-text" class="w-4 h-4 text-blue-600"></i>
+              <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700">Word Document Extraction</h3>
+            </div>
+            <span class="text-xs text-slate-500" x-text="wordAnalyses.length + ' docs parsed'"></span>
+          </div>
+
+          <!-- Doc Selector Tabs -->
+          <div class="flex border-b border-slate-200 bg-slate-100/70 px-3 pt-2 gap-1 overflow-x-auto">
+            <template x-for="doc in wordAnalyses" :key="doc.file_name">
+              <button @click="selectedAnalysisWordDoc = doc.file_name"
+                      class="px-3.5 py-1.5 text-xs font-semibold rounded-t-lg transition border-t border-l border-r truncate max-w-[200px]"
+                      :class="selectedAnalysisWordDoc === doc.file_name ? 'bg-white border-slate-300 text-blue-700 shadow-sm' : 'border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-200/50'"
+                      x-text="doc.file_name">
+              </button>
+            </template>
+          </div>
+
+          <!-- Doc Entries List -->
+          <div class="p-5 flex-1 overflow-y-auto max-h-[500px]">
+            <template x-for="doc in wordAnalyses" :key="doc.file_name">
+              <div x-show="selectedAnalysisWordDoc === doc.file_name" class="space-y-3">
+                <div class="grid grid-cols-3 gap-3 text-center">
+                  <div class="p-2.5 bg-slate-50 rounded-lg border border-slate-200">
+                    <p class="text-[10px] uppercase font-semibold text-slate-400">Total Entries</p>
+                    <p class="text-base font-bold text-slate-800" x-text="doc.entries.length"></p>
+                  </div>
+                  <div class="p-2.5 bg-slate-50 rounded-lg border border-slate-200">
+                    <p class="text-[10px] uppercase font-semibold text-slate-400">Tables</p>
+                    <p class="text-base font-bold text-slate-800" x-text="doc.tables_count"></p>
+                  </div>
+                  <div class="p-2.5 bg-slate-50 rounded-lg border border-slate-200">
+                    <p class="text-[10px] uppercase font-semibold text-slate-400">Paragraphs</p>
+                    <p class="text-base font-bold text-slate-800" x-text="doc.paragraphs_count"></p>
+                  </div>
+                </div>
+
+                <h4 class="text-xs font-bold text-slate-700 mt-4 mb-2">Extracted Key-Value Elements:</h4>
+                <div class="space-y-2">
+                  <template x-for="(entry, e_idx) in doc.entries" :key="e_idx">
+                    <div class="p-2.5 rounded-lg border border-slate-200 bg-white text-xs">
+                      <div class="flex items-center justify-between">
+                        <span class="font-bold text-blue-900" x-text="entry.key"></span>
+                        <span class="text-[10px] text-slate-500 bg-slate-100 px-2 py-0.5 rounded" x-text="entry.source_type"></span>
+                      </div>
+                      <p class="text-slate-800 font-medium mt-1 bg-slate-50 p-1.5 rounded border border-slate-100" x-text="entry.value"></p>
+                      <p class="text-[10px] text-slate-400 mt-1" x-text="'Location: ' + entry.location"></p>
+                    </div>
+                  </template>
+                </div>
+              </div>
+            </template>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- TAB 4: MAPPING REVIEW & APPROVAL -->
+    <!-- ========================================================================= -->
+    <div x-show="currentTab === 'review'" class="fade-in space-y-6">
+      
+      <!-- Stage A: Document-to-Worksheet Matching & Assignment Review -->
+      <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-bold uppercase tracking-wider text-indigo-600 bg-indigo-50 px-2.5 py-0.5 rounded-full border border-indigo-200">Stage A</span>
+              <h2 class="text-base font-bold text-slate-800">Document-to-Worksheet Assignment</h2>
+            </div>
+            <p class="text-xs text-slate-500 mt-1">Review each matched Word document and its target Excel worksheet. Every pair runs under <strong>SWL Mapping</strong> (Sr. No. & SWL only).</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <template x-if="docSheetConfirmed">
+              <div class="flex items-center gap-2">
+                <span class="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-300 px-3 py-1.5 rounded-lg flex items-center gap-1.5 shadow-sm">
+                  <i data-lucide="check-circle" class="w-4 h-4 text-emerald-600"></i>
+                  <span>Pairs Confirmed (<span x-text="docSheetMatches.filter(m => m.approved).length"></span>/<span x-text="docSheetMatches.length"></span>)</span>
+                </span>
+                <button @click="docSheetConfirmed = false" class="text-xs text-blue-600 hover:text-blue-800 font-semibold underline">
+                  Modify Pairs
+                </button>
+              </div>
+            </template>
+            <template x-if="!docSheetConfirmed">
+              <button @click="confirmAllDocSheetMatches()" class="bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs px-4 py-2 rounded-lg shadow-sm transition flex items-center gap-2">
+                <i data-lucide="check-check" class="w-4 h-4"></i>
+                <span>Confirm Mappings & Process Cell Data &rarr;</span>
+              </button>
+            </template>
+          </div>
+        </div>
+
+        <!-- Unmatched Documents Banner -->
+        <template x-if="unmatchedDocuments && unmatchedDocuments.length > 0">
+          <div class="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs space-y-2">
+            <div class="flex items-center gap-2 font-bold text-amber-800">
+              <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-600"></i>
+              <span>Unmatched Word Documents (<span x-text="unmatchedDocuments.length"></span>)</span>
+            </div>
+            <p class="text-amber-700 text-[11px]">These documents could not be matched automatically. Assign them to a target worksheet below:</p>
+            <div class="space-y-1.5">
+              <template x-for="ud in unmatchedDocuments" :key="ud.doc_name">
+                <div class="flex items-center justify-between bg-white p-2 rounded border border-amber-200">
+                  <span class="font-semibold text-slate-800" x-text="ud.doc_name"></span>
+                  <select @change="reassignDocSheet(ud.doc_name, $event.target.value)" class="text-xs bg-slate-50 border border-slate-300 rounded px-2 py-1">
+                    <option value="" disabled selected>-- Assign to Worksheet --</option>
+                    <template x-for="s in uniqueSheets" :key="s">
+                      <option :value="s" x-text="s"></option>
+                    </template>
+                  </select>
+                </div>
+              </template>
+            </div>
+          </div>
+        </template>
+
+        <!-- Unmatched Worksheets Banner -->
+        <template x-if="unmatchedWorksheets && unmatchedWorksheets.length > 0">
+          <div class="p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs flex items-start gap-2.5">
+            <i data-lucide="info" class="w-4 h-4 text-slate-500 shrink-0 mt-0.5"></i>
+            <div>
+              <span class="font-bold text-slate-700">Unmatched Worksheets (<span x-text="unmatchedWorksheets.length"></span>): </span>
+              <span class="text-slate-600 font-mono text-[11px]" x-text="unmatchedWorksheets.join(', ')"></span>
+              <p class="text-[11px] text-slate-500 mt-0.5">No Word documents were matched to these worksheets. They will remain completely untouched, ensuring zero data mixing.</p>
+            </div>
+          </div>
+        </template>
+
+        <!-- Uncertain Matches Notice -->
+        <template x-if="uncertainMatches && uncertainMatches.length > 0">
+          <div class="p-3 bg-indigo-50 border border-indigo-200 rounded-lg text-xs space-y-1.5">
+            <div class="flex items-center gap-2 font-bold text-indigo-800">
+              <i data-lucide="help-circle" class="w-4 h-4 text-indigo-600"></i>
+              <span>Uncertain Matches Requiring Review (<span x-text="uncertainMatches.length"></span>)</span>
+            </div>
+            <p class="text-indigo-700 text-[11px]">The following matches have moderate confidence or multiple candidate worksheets. Please review the assigned worksheet before confirming.</p>
+          </div>
+        </template>
+
+        <!-- Document-to-Worksheet Assignment Table -->
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-50 text-slate-500 border-b border-slate-200">
+              <tr>
+                <th class="px-3 py-2.5 font-semibold">Word Document</th>
+                <th class="px-3 py-2.5 font-semibold">Assigned Excel Worksheet</th>
+                <th class="px-3 py-2.5 font-semibold">Processing Mode</th>
+                <th class="px-3 py-2.5 font-semibold">Match Method</th>
+                <th class="px-3 py-2.5 font-semibold">Confidence</th>
+                <th class="px-3 py-2.5 font-semibold">Status</th>
+                <th class="px-3 py-2.5 font-semibold">Evidence & Rationale</th>
+                <th class="px-3 py-2.5 font-semibold text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              <template x-for="m in docSheetMatches" :key="m.doc_name">
+                <tr class="hover:bg-slate-50/70 transition">
+                  <td class="px-3 py-3 font-semibold text-slate-800">
+                    <div class="flex items-center gap-2">
+                      <i data-lucide="file-text" class="w-4 h-4 text-blue-600 shrink-0"></i>
+                      <span x-text="m.doc_name"></span>
+                    </div>
+                  </td>
+                  <td class="px-3 py-3">
+                    <select :value="m.proposed_sheet || ''" 
+                            @change="reassignDocSheet(m.doc_name, $event.target.value)"
+                            class="bg-white border border-slate-300 rounded px-2 py-1 text-xs text-slate-800 font-medium focus:ring-1 focus:ring-blue-500">
+                      <option value="" disabled>-- Select Worksheet --</option>
+                      <template x-for="s in uniqueSheets" :key="s">
+                        <option :value="s" :selected="s === m.proposed_sheet" x-text="s"></option>
+                      </template>
+                    </select>
+                  </td>
+                  <td class="px-3 py-3">
+                    <div class="flex flex-col gap-0.5">
+                      <span class="inline-block w-max bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded text-[11px] font-bold">SWL Mapping</span>
+                      <span class="text-[10px] text-slate-500 font-medium">Sr. No. & SWL only</span>
+                    </div>
+                  </td>
+                  <td class="px-3 py-3 text-slate-600">
+                    <span class="inline-block bg-slate-100 px-2 py-0.5 rounded text-[11px] font-medium" x-text="m.method"></span>
+                  </td>
+                  <td class="px-3 py-3">
+                    <span class="font-bold" :class="m.confidence >= 85 ? 'text-emerald-700' : (m.confidence >= 65 ? 'text-amber-700' : 'text-slate-500')" x-text="m.confidence + '%'"></span>
+                  </td>
+                  <td class="px-3 py-3">
+                    <div class="flex flex-col gap-1">
+                      <span class="px-2 py-0.5 rounded text-[11px] font-bold inline-block w-max"
+                            :class="{
+                              'bg-emerald-100 text-emerald-800': m.status === 'Confirmed',
+                              'bg-amber-100 text-amber-800': m.status === 'Needs Review' || m.status === 'Ambiguous',
+                              'bg-rose-100 text-rose-800': m.status === 'Unmatched'
+                            }"
+                            x-text="m.status"></span>
+                      <template x-if="m.record_stats">
+                        <div class="flex items-center gap-1 text-[10px] text-slate-500 font-mono mt-0.5 flex-wrap">
+                          <span class="bg-blue-50 text-blue-700 px-1 py-0.2 rounded border border-blue-200" :title="'Extracted: ' + m.record_stats.extracted + ' records'" x-text="m.record_stats.extracted + ' ext'"></span>
+                          <span class="bg-emerald-50 text-emerald-700 px-1 py-0.2 rounded border border-emerald-200 font-semibold" :title="'Approved: ' + m.record_stats.approved + ' records'" x-text="m.record_stats.approved + ' app'"></span>
+                          <template x-if="m.record_stats.conflicts > 0">
+                            <span class="bg-amber-50 text-amber-700 px-1 py-0.2 rounded border border-amber-200 font-bold" :title="'Conflicts: ' + m.record_stats.conflicts" x-text="m.record_stats.conflicts + ' warn'"></span>
+                          </template>
+                        </div>
+                      </template>
+                    </div>
+                  </td>
+                  <td class="px-3 py-3 text-slate-600 text-[11px] max-w-xs truncate" :title="m.evidence" x-text="m.evidence"></td>
+                  <td class="px-3 py-3 text-right">
+                    <template x-if="m.status !== 'Confirmed'">
+                      <button @click="confirmDocSheetMatch(m)" class="bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 rounded text-[11px] font-semibold transition">
+                        Confirm Pair
+                      </button>
+                    </template>
+                    <template x-if="m.status === 'Confirmed'">
+                      <span class="text-emerald-600 font-semibold text-[11px] flex items-center justify-end gap-1">
+                        <i data-lucide="check" class="w-3.5 h-3.5"></i> Active
+                      </span>
+                    </template>
+                  </td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Dedicated Record-Count Validation & Shortage Analysis Summary Table -->
+        <template x-if="docSheetMatches.some(m => m.record_stats)">
+          <div class="p-4 border-t border-slate-200 bg-slate-50/60">
+            <div class="flex items-center justify-between mb-2.5">
+              <div class="flex items-center gap-2">
+                <i data-lucide="bar-chart-2" class="w-4 h-4 text-blue-600"></i>
+                <h4 class="text-xs font-bold text-slate-800 uppercase tracking-wide">Record-Count Validation & Shortage Analysis</h4>
+              </div>
+              <span class="text-[11px] text-slate-500 font-medium">Validates record completeness & template capacity</span>
+            </div>
+            <div class="overflow-x-auto bg-white rounded border border-slate-200 shadow-2xs">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-slate-100 text-slate-600 border-b border-slate-200">
+                  <tr>
+                    <th class="px-3 py-2 font-semibold">Word Document</th>
+                    <th class="px-3 py-2 font-semibold">Matched Worksheet</th>
+                    <th class="px-3 py-2 font-semibold">Scope</th>
+                    <th class="px-3 py-2 font-semibold text-center">Extracted (Word)</th>
+                    <th class="px-3 py-2 font-semibold text-center">Matched (Excel)</th>
+                    <th class="px-3 py-2 font-semibold text-center">Approved</th>
+                    <th class="px-3 py-2 font-semibold text-center">Written</th>
+                    <th class="px-3 py-2 font-semibold text-center">Unmatched / Conflicts</th>
+                    <th class="px-3 py-2 font-semibold">Template Rows & Shortage Status</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 font-sans">
+                  <template x-for="m in docSheetMatches" :key="'rcv_' + m.doc_name">
+                    <tr class="hover:bg-slate-50/60 transition">
+                      <td class="px-3 py-2 font-medium text-slate-800 truncate max-w-[180px]" :title="m.doc_name" x-text="m.doc_name"></td>
+                      <td class="px-3 py-2 font-semibold text-blue-700" x-text="m.proposed_sheet || '-'"></td>
+                      <td class="px-3 py-2 text-slate-600 font-mono text-[11px]" x-text="m.processing_scope || 'SWL Mapping'"></td>
+                      <td class="px-3 py-2 text-center font-bold text-blue-700 font-mono" x-text="(m.record_stats ? m.record_stats.extracted : 0)"></td>
+                      <td class="px-3 py-2 text-center font-bold text-slate-800 font-mono" x-text="(m.record_stats ? m.record_stats.matched : 0)"></td>
+                      <td class="px-3 py-2 text-center font-bold text-emerald-700 font-mono" x-text="(m.record_stats ? m.record_stats.approved : 0)"></td>
+                      <td class="px-3 py-2 text-center font-bold text-indigo-700 font-mono" x-text="(m.record_stats ? (m.record_stats.written || 0) : 0)"></td>
+                      <td class="px-3 py-2 text-center font-mono">
+                        <template x-if="m.record_stats && (m.record_stats.conflicts > 0 || m.record_stats.unmatched > 0)">
+                          <span class="text-amber-700 font-bold bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded text-[10px]"
+                                x-text="(m.record_stats.unmatched ? m.record_stats.unmatched + ' unmat ' : '') + (m.record_stats.conflicts ? m.record_stats.conflicts + ' conflict' : '')"></span>
+                        </template>
+                        <template x-if="!m.record_stats || (m.record_stats.conflicts === 0 && m.record_stats.unmatched === 0)">
+                          <span class="text-slate-400 text-[11px]">0</span>
+                        </template>
+                      </td>
+                      <td class="px-3 py-2">
+                        <template x-if="m.record_stats && m.record_stats.row_shortage_detected">
+                          <div class="flex items-center gap-1.5 text-amber-700 font-medium text-[11px]">
+                            <span class="bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded text-[10px] font-bold">⚠️ Shortage Flagged</span>
+                            <span class="text-[10px] text-amber-800" x-text="m.record_stats.shortage + ' row(s) short (template: ' + m.record_stats.preformatted_rows + ')'"></span>
+                          </div>
+                        </template>
+                        <template x-if="m.record_stats && !m.record_stats.row_shortage_detected">
+                          <span class="text-emerald-700 font-semibold text-[11px] flex items-center gap-1">
+                            <span class="text-[10px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-1.5 py-0.5 rounded">✓ Sufficient Capacity (<span x-text="m.record_stats.preformatted_rows"></span> rows)</span>
+                          </span>
+                        </template>
+                      </td>
+                    </tr>
+                  </template>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </template>
+      </div>
+
+      <!-- Stage B: Cell Mappings Wrapper -->
+      <div class="space-y-6">
+
+      <!-- Stage B: Extracted Equipment Records Summary (Sr. No. & SWL Associations) -->
+      <template x-if="equipmentRecords.length > 0">
+        <div class="bg-white rounded-xl border border-blue-200 shadow-sm overflow-hidden">
+          <div class="px-5 py-4 border-b border-blue-100 bg-blue-50/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <div class="flex items-center gap-2">
+                <i data-lucide="layers" class="w-4 h-4 text-blue-600"></i>
+                <h3 class="text-sm font-bold text-slate-800">Extracted Equipment Records (Serial Number & SWL Association)</h3>
+                <span class="text-xs bg-blue-100 text-blue-800 font-bold px-2 py-0.5 rounded-full" x-text="equipmentRecords.length + ' record(s)'"></span>
+              </div>
+              <p class="text-xs text-slate-500 mt-0.5">
+                Explicit association of Serial Number and Safe Working Load (SWL) extracted per equipment register item.
+              </p>
+            </div>
+            <div class="flex items-center gap-2">
+              <template x-if="uniqueEquipmentSheets.length > 1">
+                <select x-model="equipmentSheetFilter" class="bg-white border border-slate-300 rounded px-2.5 py-1 text-xs text-slate-800 font-medium">
+                  <option value="all" x-text="'All Worksheets (' + equipmentRecords.length + ')'"></option>
+                  <template x-for="s in uniqueEquipmentSheets" :key="s">
+                    <option :value="s" x-text="s"></option>
+                  </template>
+                </select>
+              </template>
+              <button @click="approveAllEquipmentRecords()" class="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-sm transition">
+                <i data-lucide="check-check" class="w-3.5 h-3.5"></i>
+                <span>Approve All Records</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-slate-50 text-slate-500 border-b border-slate-200">
+                <tr>
+                  <th class="px-4 py-3 font-semibold text-center w-14">No.</th>
+                  <th class="px-4 py-3 font-semibold">Serial Number</th>
+                  <th class="px-4 py-3 font-semibold">SWL (Safe Working Load)</th>
+                  <th class="px-4 py-3 font-semibold">Target Excel Sheet & Cells</th>
+                  <th class="px-4 py-3 font-semibold">Source Word Document</th>
+                  <th class="px-4 py-3 font-semibold text-center">Status</th>
+                  <th class="px-4 py-3 font-semibold text-right">Approve Record</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100 font-sans">
+                <template x-for="rec in filteredEquipmentRecords" :key="rec.id">
+                  <tr class="hover:bg-slate-50/70 transition" :class="rec.status === 'Approved' ? 'bg-emerald-50/30' : ''">
+                    <td class="px-4 py-3 text-center font-bold text-slate-600 font-mono" x-text="rec.item_no"></td>
+                    <td class="px-4 py-3">
+                      <div class="flex items-center gap-1.5">
+                        <span class="font-bold text-slate-900 bg-white border border-slate-200 px-2 py-1 rounded shadow-xs" x-text="rec.sr_no_val || '[Missing]'"></span>
+                        <span class="text-[10px] font-mono text-slate-400" x-text="'(' + (rec.sr_no_cell || 'N/A') + ')'"></span>
+                      </div>
+                    </td>
+                    <td class="px-4 py-3">
+                      <div class="flex items-center gap-1.5">
+                        <span class="font-bold text-blue-900 bg-blue-50/80 border border-blue-200 px-2 py-1 rounded shadow-xs" x-text="rec.swl_val || '[Missing]'"></span>
+                        <span class="text-[10px] font-mono text-slate-400" x-text="'(' + (rec.swl_cell || 'N/A') + ')'"></span>
+                      </div>
+                    </td>
+                    <td class="px-4 py-3">
+                      <div class="flex flex-col">
+                        <span class="font-semibold text-slate-800" x-text="rec.sheet"></span>
+                        <span class="text-[10px] text-slate-500 font-mono" x-text="'Sr: ' + (rec.sr_no_cell || '-') + ' | SWL: ' + (rec.swl_cell || '-')"></span>
+                      </div>
+                    </td>
+                    <td class="px-4 py-3">
+                      <div class="flex flex-col">
+                        <div class="flex items-center gap-1.5 text-slate-700">
+                          <i data-lucide="file-text" class="w-3.5 h-3.5 text-blue-500 shrink-0"></i>
+                          <span class="truncate max-w-[200px] font-semibold" x-text="rec.source_doc" :title="rec.source_doc"></span>
+                        </div>
+                        <span class="text-[10px] text-slate-500 font-mono mt-0.5" x-text="rec.source_location || 'Word Document'"></span>
+                        <template x-if="rec.warning">
+                          <span class="text-[10px] text-amber-600 font-medium mt-0.5" x-text="rec.warning"></span>
+                        </template>
+                      </div>
+                    </td>
+                    <td class="px-4 py-3 text-center">
+                      <span class="px-2 py-0.5 rounded-full text-[10px] font-bold"
+                            :class="{
+                              'bg-emerald-100 text-emerald-800': rec.status === 'Approved',
+                              'bg-amber-100 text-amber-800': rec.status === 'Partial' || rec.status === 'Pending'
+                            }"
+                            x-text="rec.status"></span>
+                    </td>
+                    <td class="px-4 py-3 text-right">
+                      <button @click="toggleApproveEquipmentRecord(rec)"
+                              class="px-2.5 py-1 rounded text-xs font-semibold transition"
+                              :class="rec.status === 'Approved' ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'">
+                        <span x-text="rec.status === 'Approved' ? '✓ Approved' : 'Approve'"></span>
+                      </button>
+                    </td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </template>
+
+      <!-- Stage B: Top Action & Filter Bar -->
+      <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-bold uppercase tracking-wider text-blue-600 bg-blue-50 px-2.5 py-0.5 rounded-full border border-blue-200">Stage B</span>
+              <h2 class="text-lg font-bold text-slate-800">Proposed Cell Mappings</h2>
+            </div>
+            <p class="text-xs text-slate-500 mt-1">Review proposed values, match confidence, and provenance before writing to Excel.</p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button @click="openManualModal()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+              <span>Add Custom Mapping</span>
+            </button>
+            <button @click="approveAllHighConfidence()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-sm transition">
+              <i data-lucide="check-check" class="w-3.5 h-3.5"></i>
+              <span>Approve All High Confidence</span>
+            </button>
+            <button @click="approveAll()" class="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-sm transition">
+              <span>Approve All</span>
+            </button>
+            <button @click="rejectAll()" class="bg-rose-50 border border-rose-200 text-rose-700 hover:bg-rose-100 px-3 py-1.5 rounded-lg text-xs font-semibold transition">
+              <span>Reject All</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Filter Controls -->
+        <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-3 border-t border-slate-100 text-xs">
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-500 mb-1">Worksheet</label>
+            <select x-model="reviewFilter.sheet" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-500">
+              <option value="all">All Worksheets</option>
+              <template x-for="sheet in uniqueSheets" :key="sheet">
+                <option :value="sheet" x-text="sheet"></option>
+              </template>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-500 mb-1">Review Status</label>
+            <select x-model="reviewFilter.status" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-500">
+              <option value="all">All Statuses</option>
+              <option value="Approved">Approved</option>
+              <option value="Matched">Matched (Pending)</option>
+              <option value="Needs Review">Needs Review</option>
+              <option value="Rejected">Rejected</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-500 mb-1">Confidence</label>
+            <select x-model="reviewFilter.confidence" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-500">
+              <option value="all">All Tiers</option>
+              <option value="high">High (&ge; 85%)</option>
+              <option value="medium">Medium (65 - 84%)</option>
+              <option value="low">Low (&lt; 65%)</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-500 mb-1">Search Label / Value</label>
+            <input type="text" x-model="reviewFilter.search" placeholder="Type to filter..." class="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-500">
+          </div>
+        </div>
+      </div>
+
+      <!-- Proposals Table / Cards -->
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-50 text-slate-500 border-b border-slate-200">
+              <tr>
+                <th class="px-4 py-3 font-semibold">Status / Approve</th>
+                <th class="px-4 py-3 font-semibold">Target Cell</th>
+                <th class="px-4 py-3 font-semibold">Excel Field Label</th>
+                <th class="px-4 py-3 font-semibold">Current Value</th>
+                <th class="px-4 py-3 font-semibold">Proposed Value</th>
+                <th class="px-4 py-3 font-semibold">Source Document & Provenance</th>
+                <th class="px-4 py-3 font-semibold">Confidence & Method</th>
+                <th class="px-4 py-3 font-semibold text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              <template x-if="filteredProposals.length === 0">
+                <tr>
+                  <td colspan="8" class="px-6 py-10 text-center text-slate-400">
+                    No mappings match current filter criteria.
+                  </td>
+                </tr>
+              </template>
+
+              <template x-for="p in filteredProposals" :key="p.id">
+                <tr class="hover:bg-slate-50/70 transition"
+                    :class="{
+                      'table-row-approved': p.approved,
+                      'table-row-rejected': p.status === 'Rejected'
+                    }">
+                  <!-- Checkbox & Status -->
+                  <td class="px-4 py-3">
+                    <div class="flex items-center gap-2">
+                      <input type="checkbox" :checked="p.approved" @change="toggleApprove(p)" class="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 cursor-pointer">
+                      <span class="px-2 py-0.5 rounded-full text-[10px] font-bold"
+                            :class="{
+                              'bg-emerald-100 text-emerald-800': p.status === 'Approved',
+                              'bg-blue-100 text-blue-800': p.status === 'Matched',
+                              'bg-amber-100 text-amber-800': p.status === 'Needs Review',
+                              'bg-rose-100 text-rose-800': p.status === 'Rejected',
+                              'bg-indigo-100 text-indigo-800': p.status === 'Updated'
+                            }"
+                            x-text="p.status"></span>
+                    </div>
+                  </td>
+
+                  <!-- Target Cell -->
+                  <td class="px-4 py-3">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <span class="font-mono font-bold text-slate-700 bg-slate-100 px-1.5 py-0.5 rounded text-[11px]" x-text="p.cell"></span>
+                      <span class="text-[10px] text-slate-400 truncate max-w-[100px]" x-text="p.sheet"></span>
+                      <span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">SWL Mapping</span>
+                    </div>
+                    <template x-if="p.is_formula">
+                      <span class="badge-formula text-[9px] px-1 py-0.2 rounded font-bold mt-1 inline-block">Protected Formula</span>
+                    </template>
+                  </td>
+
+                  <!-- Label -->
+                  <td class="px-4 py-3">
+                    <span class="font-semibold text-slate-800" x-text="p.label"></span>
+                    <template x-if="p.warning">
+                      <p class="text-[10px] text-amber-600 mt-0.5" x-text="p.warning"></p>
+                    </template>
+                  </td>
+
+                  <!-- Current Value -->
+                  <td class="px-4 py-3 text-slate-400 font-mono text-[11px]">
+                    <span x-text="p.current_value || '[Blank]'"></span>
+                  </td>
+
+                  <!-- Proposed Value with inline edit button -->
+                  <td class="px-4 py-3">
+                    <div class="flex items-center gap-2 group">
+                      <span class="font-semibold text-slate-900 bg-white border border-slate-200 px-2 py-1 rounded shadow-sm max-w-[240px] truncate" x-text="p.proposed_value"></span>
+                      <button @click="openEditModal(p)" class="text-slate-400 hover:text-blue-600 p-1 rounded transition opacity-0 group-hover:opacity-100" title="Edit value or cell">
+                        <i data-lucide="edit-2" class="w-3.5 h-3.5"></i>
+                      </button>
+                    </div>
+                  </td>
+
+                  <!-- Source Word Provenance -->
+                  <td class="px-4 py-3">
+                    <div class="text-[11px]">
+                      <span class="font-semibold text-blue-900" x-text="p.source_doc"></span>
+                      <p class="text-[10px] text-slate-500" x-text="p.source_location"></p>
+                    </div>
+                  </td>
+
+                  <!-- Confidence & Method -->
+                  <td class="px-4 py-3">
+                    <div class="flex flex-col gap-0.5">
+                      <div class="flex items-center gap-1.5">
+                        <span class="px-1.5 py-0.5 rounded text-[10px] font-bold"
+                              :class="{
+                                'badge-high': p.confidence_tier === 'high',
+                                'badge-med': p.confidence_tier === 'medium',
+                                'badge-low': p.confidence_tier === 'low'
+                              }"
+                              x-text="p.confidence + '%'"></span>
+                        <span class="text-[10px] text-slate-600 font-medium" x-text="p.method"></span>
+                      </div>
+
+                      <!-- Alternatives Dropdown if available -->
+                      <template x-if="p.alternatives && p.alternatives.length > 0">
+                        <div class="mt-1">
+                          <select @change="selectAlternative(p, p.alternatives[$event.target.value]); $event.target.value = ''"
+                                  class="text-[10px] bg-slate-50 border border-slate-200 rounded px-1 py-0.5 text-slate-600">
+                            <option value="">Switch to alternative candidate...</option>
+                            <template x-for="(alt, a_i) in p.alternatives" :key="a_i">
+                              <option :value="a_i" x-text="alt.value + ' (' + alt.doc_name + ')'"></option>
+                            </template>
+                          </select>
+                        </div>
+                      </template>
+                    </div>
+                  </td>
+
+                  <!-- Row Actions -->
+                  <td class="px-4 py-3 text-right">
+                    <div class="flex items-center justify-end gap-1.5">
+                      <button @click="toggleApprove(p)" 
+                              class="p-1 rounded text-emerald-600 hover:bg-emerald-50 transition" 
+                              :title="p.approved ? 'Unapprove' : 'Approve'">
+                        <i data-lucide="check" class="w-4 h-4"></i>
+                      </button>
+                      <button @click="rejectProposal(p)" 
+                              class="p-1 rounded text-rose-500 hover:bg-rose-50 transition" 
+                              title="Reject">
+                        <i data-lucide="x" class="w-4 h-4"></i>
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Floating Bottom Sticky Bar -->
+      <div class="sticky bottom-6 bg-slate-900 text-white p-4 rounded-xl shadow-2xl flex flex-col sm:flex-row items-center justify-between gap-4 border border-slate-800">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold">
+            <i data-lucide="shield-check" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <p class="text-xs font-semibold text-slate-300">Strict Excel Formatting Preservation Active</p>
+            <p class="text-sm font-bold text-white">
+              <span x-text="approvedCount"></span> of <span x-text="proposals.length"></span> fields approved for injection
+            </p>
+          </div>
+        </div>
+
+        <button @click="applyModifications()"
+                :disabled="approvedCount === 0"
+                class="w-full sm:w-auto bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-sm px-6 py-2.5 rounded-lg shadow-lg transition flex items-center justify-center gap-2">
+          <i data-lucide="file-check" class="w-4 h-4"></i>
+          <span>Apply Approved Data to Excel &rarr;</span>
+        </button>
+      </div>
+    </div> <!-- Close Stage B Wrapper -->
+  </div> <!-- Close Tab 4 Review -->
+
+    <!-- ========================================================================= -->
+    <!-- TAB 5: RESULTS & INTEGRITY AUDIT -->
+    <!-- ========================================================================= -->
+    <div x-show="currentTab === 'results'" class="fade-in space-y-6">
+      
+      <!-- Integrity Verification Certificate Card -->
+      <div class="bg-white rounded-2xl border border-emerald-200 shadow-md p-6 sm:p-8 relative overflow-hidden">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-6">
+          <div class="flex items-start gap-4">
+            <div class="w-14 h-14 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center shadow-sm">
+              <i data-lucide="check-check" class="w-8 h-8"></i>
+            </div>
+            <div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <h2 class="text-xl font-extrabold text-slate-900">Integrity Verification Passed</h2>
+                <span class="text-xs font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full border border-emerald-300">100% Preserved</span>
+                <span class="text-xs font-bold px-2.5 py-0.5 rounded-full border bg-emerald-50 text-emerald-700 border-emerald-300">Mode: SWL Mapping</span>
+              </div>
+              <p class="text-xs text-slate-600 mt-1">
+                The Excel workbook has been populated directly. Post-save inspection confirms all worksheets, cell styles, fonts, borders, merged areas, and formulas remain unaltered.
+              </p>
+            </div>
+          </div>
+
+          <!-- Download Buttons -->
+          <div class="flex flex-wrap items-center gap-2.5">
+            <button @click="downloadExcel()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-4 py-2.5 rounded-lg shadow-md transition flex items-center gap-2">
+              <i data-lucide="download" class="w-4 h-4"></i>
+              <span>Download Filled Excel</span>
+            </button>
+            <button @click="downloadAudit('excel')" class="bg-slate-800 hover:bg-slate-900 text-white font-semibold text-xs px-3.5 py-2.5 rounded-lg shadow transition flex items-center gap-2">
+              <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+              <span>Audit Report (.xlsx)</span>
+            </button>
+            <button @click="downloadAudit('csv')" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs px-3 py-2.5 rounded-lg border border-slate-300 transition flex items-center gap-1.5">
+              <i data-lucide="file-text" class="w-4 h-4"></i>
+              <span>Audit CSV</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Verification Metrics Checklist -->
+        <div class="mt-6 pt-6 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
+          <div class="p-3 bg-slate-50 rounded-lg border border-slate-200 flex items-center gap-3">
+            <i data-lucide="check-circle-2" class="w-5 h-5 text-emerald-600"></i>
+            <div>
+              <p class="font-bold text-slate-800">Sheets Structure</p>
+              <p class="text-[11px] text-slate-500">Names, count & order intact</p>
+            </div>
+          </div>
+
+          <div class="p-3 bg-slate-50 rounded-lg border border-slate-200 flex items-center gap-3">
+            <i data-lucide="check-circle-2" class="w-5 h-5 text-emerald-600"></i>
+            <div>
+              <p class="font-bold text-slate-800">Merged Ranges</p>
+              <p class="text-[11px] text-slate-500">All merged cells preserved</p>
+            </div>
+          </div>
+
+          <div class="p-3 bg-slate-50 rounded-lg border border-slate-200 flex items-center gap-3">
+            <i data-lucide="check-circle-2" class="w-5 h-5 text-emerald-600"></i>
+            <div>
+              <p class="font-bold text-slate-800">Excel Formulas</p>
+              <p class="text-[11px] text-slate-500">Formulas functional & intact</p>
+            </div>
+          </div>
+
+          <div class="p-3 bg-slate-50 rounded-lg border border-slate-200 flex items-center gap-3">
+            <i data-lucide="check-circle-2" class="w-5 h-5 text-emerald-600"></i>
+            <div>
+              <p class="font-bold text-slate-800">Cell Protection</p>
+              <p class="text-[11px] text-slate-500">0 unapproved cells altered</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Side-by-Side Change Summary Table -->
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+          <div>
+            <h3 class="text-sm font-bold text-slate-800">Detailed Cell Modification Diff</h3>
+            <p class="text-xs text-slate-500">Summary of all cells modified in the target workbook</p>
+          </div>
+          <button @click="setTab('review')" class="text-xs text-blue-600 hover:text-blue-800 font-semibold">
+            &larr; Back to Mapping Review
+          </button>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-50 text-slate-500 border-b border-slate-200">
+              <tr>
+                <th class="px-6 py-3 font-semibold">Sheet & Coordinate</th>
+                <th class="px-6 py-3 font-semibold">Field Label</th>
+                <th class="px-6 py-3 font-semibold">Previous Value</th>
+                <th class="px-6 py-3 font-semibold">New Value Injected</th>
+                <th class="px-6 py-3 font-semibold">Source Document</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 font-mono text-[11px]">
+              <template x-if="appliedResult && appliedResult.updated_records">
+                <template x-for="(rec, r_idx) in appliedResult.updated_records" :key="r_idx">
+                  <tr class="hover:bg-slate-50/70">
+                    <td class="px-6 py-3 font-bold text-slate-800">
+                      <span class="bg-slate-100 px-2 py-0.5 rounded" x-text="rec.sheet + ' ! ' + rec.cell"></span>
+                    </td>
+                    <td class="px-6 py-3 font-sans font-semibold text-slate-700" x-text="rec.label"></td>
+                    <td class="px-6 py-3 text-slate-400" x-text="rec.previous_value || '[Blank]'"></td>
+                    <td class="px-6 py-3 text-emerald-700 font-bold bg-emerald-50/50" x-text="rec.new_value"></td>
+                    <td class="px-6 py-3 font-sans text-slate-600" x-text="rec.source_doc"></td>
+                  </tr>
+                </template>
+              </template>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- Edit Proposal Modal -->
+  <div x-show="editModal.show" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-2xl max-w-md w-full p-6 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 class="text-sm font-bold text-slate-800">Edit Mapping Proposal</h3>
+        <button @click="editModal.show = false" class="text-slate-400 hover:text-slate-600">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="block font-semibold text-slate-600 mb-1">Field Label</label>
+          <input type="text" x-model="editModal.label" disabled class="w-full bg-slate-100 border border-slate-200 rounded-lg px-3 py-2 text-slate-500">
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold text-slate-600 mb-1">Target Sheet</label>
+            <input type="text" x-model="editModal.sheet" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-slate-800 font-mono">
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-600 mb-1">Target Cell (e.g. B4)</label>
+            <input type="text" x-model="editModal.cell" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-slate-800 font-mono">
+          </div>
+        </div>
+
+        <div>
+          <label class="block font-semibold text-slate-600 mb-1">Proposed Value</label>
+          <textarea x-model="editModal.proposedValue" rows="3" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-slate-800"></textarea>
+        </div>
+
+        <template x-if="editModal.isFormula">
+          <div class="p-3 bg-amber-50 border border-amber-200 rounded-lg text-amber-800 text-[11px]">
+            <strong>Warning:</strong> This target cell currently contains a formula. Modifying it will replace the formula with static text.
+          </div>
+        </template>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+        <button @click="editModal.show = false" class="px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg">Cancel</button>
+        <button @click="saveModalEdit()" class="px-4 py-2 text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-lg shadow-sm">Save Changes</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Manual Mapping Modal -->
+  <div x-show="manualModal.show" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-2xl max-w-md w-full p-6 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 class="text-sm font-bold text-slate-800">Add Custom Field Mapping</h3>
+        <button @click="manualModal.show = false" class="text-slate-400 hover:text-slate-600">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="block font-semibold text-slate-600 mb-1">Field Label / Name</label>
+          <input type="text" x-model="manualModal.label" placeholder="e.g. Authorized Signatory" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-slate-800">
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold text-slate-600 mb-1">Target Worksheet</label>
+            <input type="text" x-model="manualModal.sheet" placeholder="Summary" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-slate-800 font-mono">
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-600 mb-1">Cell Coordinate</label>
+            <input type="text" x-model="manualModal.cell" placeholder="B4" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-slate-800 font-mono">
+          </div>
+        </div>
+
+        <div>
+          <label class="block font-semibold text-slate-600 mb-1">Value to Fill</label>
+          <textarea x-model="manualModal.proposedValue" rows="3" placeholder="Enter value..." class="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-slate-800"></textarea>
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+        <button @click="manualModal.show = false" class="px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg">Cancel</button>
+        <button @click="saveManualMapping()" class="px-4 py-2 text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-lg shadow-sm">Add Mapping</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Initialize Lucide Icons -->
+  <script src="/static/js/app.js?v=2.5"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      if (window.lucide) {
+        window.lucide.createIcons();
+      }
+    });
+  </script>
+</body>
+</html>

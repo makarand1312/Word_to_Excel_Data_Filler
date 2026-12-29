@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+env/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Local uploaded documents, job sessions, and generated outputs (keep private data out of Git)
+storage/*
+!storage/.gitkeep
+
+# Temp / OS / IDE
+.env
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
